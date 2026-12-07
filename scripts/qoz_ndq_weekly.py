@@ -4,6 +4,7 @@ import json
 import math
 import statistics
 import tempfile
+import subprocess
 from pathlib import Path
 from datetime import date
 from etf_backtest import data
@@ -69,7 +70,17 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         data.FUNDS = {"QOZ":"australia-200-fundamental-value-etf"}
-        data.fetch(root)
+        # Public retail page first; adviser endpoint rejected CI with HTTP 403.
+        original_sources = data.sources
+        price_url, _ = original_sources("QOZ")
+        data.sources = lambda symbol: (price_url, "https://www.betashares.com.au/fund/australia-200-fundamental-value-etf/")
+        try:
+            data.fetch(root)
+        except subprocess.CalledProcessError:
+            data.sources = lambda symbol: (price_url, "https://www.betashares.com.au/fund/ftse-rafi-australia-etf/")
+            data.fetch(root)
+        finally:
+            data.sources = original_sources
         audit = data.normalise(root,config["end"])
         qprices,qdistributions = data.load(root)
         out = ROOT/"results"
