@@ -1,0 +1,40 @@
+name: QOZ NDQ weekly comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/qoz_ndq_weekly.py
+      - .github/workflows/qoz-ndq-weekly.yml
+permissions:
+  contents: write
+concurrency:
+  group: qoz-ndq-weekly
+  cancel-in-progress: false
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run existing tests
+        run: PYTHONPATH=. python -m unittest discover -s tests -v
+      - name: Run QOZ NDQ comparison
+        run: PYTHONPATH=. python scripts/qoz_ndq_weekly.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qoz-ndq-results
+          path: |
+            results/qoz_ndq_weekly.csv
+            results/qoz_data_audit.json
+      - name: Commit results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/qoz_ndq_weekly.csv results/qoz_data_audit.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update QOZ NDQ weekly comparison"
+            git push
+          fi
