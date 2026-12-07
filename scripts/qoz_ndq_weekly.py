@@ -67,27 +67,47 @@ def main():
     config = json.loads((ROOT/"config.json").read_text())
     # Isolate newly fetched QOZ history; do not modify existing study inputs.
     prices, distributions = data.load(ROOT)
+    out = ROOT/"results"
+    out.mkdir(exist_ok=True)
+    snapshot = ROOT/"data/qoz/distributions.csv"
+    with snapshot.open() as f:
+        distributions["QOZ"] = [dict(ex_date=r["ex_date"],pay_date=r["pay_date"],amount=float(r["amount"])) for r in csv.DictReader(f)]
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        data.FUNDS = {"QOZ":"australia-200-fundamental-value-etf"}
-        # Public retail page first; adviser endpoint rejected CI with HTTP 403.
-        original_sources = data.sources
-        price_url, _ = original_sources("QOZ")
-        data.sources = lambda symbol: (price_url, "https://www.betashares.com.au/fund/australia-200-fundamental-value-etf/")
-        try:
-            data.fetch(root)
-        except subprocess.CalledProcessError:
-            data.sources = lambda symbol: (price_url, "https://www.betashares.com.au/fund/ftse-rafi-australia-etf/")
-            data.fetch(root)
-        finally:
-            data.sources = original_sources
-        audit = data.normalise(root,config["end"])
-        qprices,qdistributions = data.load(root)
-        out = ROOT/"results"
-        out.mkdir(exist_ok=True)
+        raw = Path(tmp)/"QOZ.json"
+        url = "https://query2.finance.yahoo.com/v8/finance/chart/QOZ.AX?range=15y&interval=1d&events=div,splits"
+        subprocess.run(["curl","-fLsS","--retry","2","--max-time","60","-A","Mozilla/5.0",url,"-o",str(raw)],check=True)
+        chart = json.loads(raw.read_text())["chart"]["result"][0]
+        assert chart["meta"]["currency"] == "AUD"
+        events = chart.get("events",{})
+        splits = {data.local_day(v["date"]):v["numerator"]/v["denominator"] for v in events.get("splits",{}).values()}
+        quote = chart["indicators"]["quote"][0]
+        qprices = {}
+        excluded = []
+        for i, ts in enumerate(chart["timestamp"]):
+            day = data.local_day(ts)
+            if day > config["end"]: continue
+            op,cl,volume = (quote[k][i] for k in ("open","close","volume"))
+            if op is None or cl is None or not volume:
+                excluded.append(day)
+                continue
+            if min(op,cl)<=0: raise ValueError("Nonpositive QOZ quote")
+            factor = math.prod(r for ex,r in splits.items() if ex>day)
+            qprices[day] = dict(open=op*factor,close=cl*factor,split=splits.get(day,1))
+        issuer = {d["ex_date"]:d["amount"] for d in distributions["QOZ"]}
+        discrepancies = []
+        for div in events.get("dividends",{}).values():
+            day = data.local_day(div["date"])
+            if min(issuer)<=day<=config["end"]:
+                amount = div["amount"]*math.prod(r for ex,r in splits.items() if ex>day)
+                if day not in issuer or abs(issuer[day]-amount)>0.001:
+                    discrepancies.append(dict(date=day,yahoo=amount,issuer=issuer.get(day)))
+        prices["QOZ"] = qprices
+        audit = dict(price_source=url,price_sha256=__import__("hashlib").sha256(raw.read_bytes()).hexdigest(),
+            distribution_source="https://www.betashares.com.au/advisers/fund/australia-200-fundamental-value-etf/",
+            distribution_snapshot=str(snapshot.relative_to(ROOT)),distribution_sha256=__import__("hashlib").sha256(snapshot.read_bytes()).hexdigest(),
+            distribution_rows=len(issuer),last_distribution=max(issuer),price_rows=len(qprices),
+            excluded_dates=excluded,provider_discrepancies=discrepancies,distribution_policy="Official issuer cash amounts and actual payment dates; no estimates")
         (out/"qoz_data_audit.json").write_text(json.dumps(audit,indent=2)+"\n")
-        prices.update(qprices)
-        distributions.update(qdistributions)
     symbols = ("QOZ","NDQ")
     start = max(config["start"],*(min(prices[s]) for s in symbols))
     end = min(config["end"],*(max(prices[s]) for s in symbols))
