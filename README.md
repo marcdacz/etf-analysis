@@ -122,6 +122,62 @@ The −15% condition did not trigger at all in either shorter period. The 30-ses
 
 [Weekly NDQ results CSV](results/ndq_weekly_dip_backtest.csv) · [Backtest script](scripts/ndq_weekly_dip.py) · [GitHub Actions workflow](.github/workflows/ndq-weekly-dip.yml)
 
+## QOZ / NDQ weekly allocation comparison
+
+This study compares Australian equities through QOZ with Nasdaq-100 exposure through NDQ. All five portfolios start with **A$0**, receive **A$500 each week**, buy whole units at the first available session's open, and use cash contributions and paid distributions to move toward target weights without selling. Brokerage is A$5 per purchase and slippage is 0.05%; final wealth includes estimated liquidation costs. Results are nominal AUD, before personal tax and franking credits.
+
+### Full shared history: 2 June 2015 to 16 November 2026
+
+Each portfolio received **A$299,500**.
+
+| QOZ / NDQ (%) | Final value | Profit | Annualised money-weighted return | Maximum drawdown | Annualised volatility | Sharpe (0% cash benchmark) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 / 0 | A$574,336 | A$274,836 | 10.90% | −37.03% | 14.85% | 0.622 |
+| 70 / 30 | A$682,232 | A$382,732 | 13.68% | −31.49% | 13.94% | 0.820 |
+| 50 / 50 | A$753,498 | A$453,998 | 15.27% | −28.14% | 14.50% | 0.906 |
+| 30 / 70 | A$831,096 | A$531,596 | 16.83% | −24.88% | 15.85% | 0.939 |
+| 0 / 100 | A$969,178 | A$669,678 | 19.26% | −30.96% | 19.05% | 0.956 |
+
+**100% NDQ** produced the highest final wealth and money-weighted return. **30% QOZ / 70% NDQ** had the smallest recorded maximum drawdown (24.88% versus 30.96% for pure NDQ), with A$138,083 less final wealth, retaining approximately 86% of NDQ's ending balance. **70% QOZ / 30% NDQ** had the lowest annualised volatility, but a slightly deeper maximum drawdown than pure NDQ. Pure QOZ was less volatile than pure NDQ yet suffered a deeper maximum drawdown.
+
+### Market stress: COVID and the 2022 sell-off
+
+Each calendar-year scenario starts fresh, with A$26,500 contributed in 2020 and A$26,000 in 2022. Drawdowns are calculated on a contribution-adjusted daily return index.
+
+| QOZ / NDQ (%) | 2020 profit | 2020 max drawdown | 2022 profit | 2022 max drawdown |
+| --- | ---: | ---: | ---: | ---: |
+| 100 / 0 | A$3,130 | −36.58% | A$766 | −15.08% |
+| 70 / 30 | A$3,026 | −32.10% | −A$740 | −22.16% |
+| 50 / 50 | A$3,135 | −28.76% | −A$1,538 | −26.57% |
+| 30 / 70 | A$3,234 | −25.35% | −A$2,330 | −30.77% |
+| 0 / 100 | A$3,631 | −20.63% | −A$3,259 | −34.23% |
+
+QOZ cushioned the 2022 technology sell-off, while NDQ experienced a smaller drawdown during 2020. Neither fund consistently protected against every type of downturn.
+
+### Recent starting-date sensitivity
+
+Both windows end on 16 November 2026. Accounts start fresh with A$92,500 and A$69,000 in total contributions, respectively.
+
+| QOZ / NDQ (%) | May 2023 final value | May 2023 annualised return | April 2024 final value | April 2024 annualised return |
+| --- | ---: | ---: | ---: | ---: |
+| 100 / 0 | A$117,589 | 14.00% | A$82,065 | 13.71% |
+| 70 / 30 | A$118,770 | 14.60% | A$81,830 | 13.47% |
+| 50 / 50 | A$119,778 | 15.11% | A$81,865 | 13.51% |
+| 30 / 70 | A$120,505 | 15.48% | A$81,733 | 13.37% |
+| 0 / 100 | A$121,870 | 16.16% | A$81,770 | 13.41% |
+
+NDQ led the May 2023 window; QOZ narrowly led the April 2024 window. These overlapping periods are not independent evidence. The full-history return advantage should not be assumed to persist.
+
+**Data and methodology limitations:** The full comparison excludes five unmatched trading sessions, which may affect fills and measured drawdowns. The saved audit records 3,357 QOZ price observations and 26 distribution records, with no discrepancies reported by the implemented Yahoo event comparison. This check is not independent verification of the distribution snapshot or proof of complete event coverage. QOZ's historical index methodology changed, so its full history does not represent a single unchanged index strategy. The QOZ price series is downloaded live; a price hash is recorded but the raw download is not retained by this workflow. The study does not include annual sell-based rebalancing, rolling five- or ten-year windows, inflation, personal tax or franking credits. The zero-rate Sharpe statistic uses the arithmetic mean of daily account returns, not XIRR. The green build confirms execution, not independent financial validation.
+
+Run from the repository root (network access required for QOZ prices):
+
+```sh
+PYTHONPATH=. python scripts/qoz_ndq_weekly.py
+```
+
+[Results CSV](results/qoz_ndq_weekly.csv) · [Data audit](results/qoz_data_audit.json) · [Distribution snapshot](data/qoz/distributions.csv) · [Backtest script](scripts/qoz_ndq_weekly.py) · [GitHub Actions workflow](.github/workflows/qoz-ndq-weekly.yml)
+
 ## Read each backtest
 
 | Backtest | What we learned |
@@ -135,7 +191,7 @@ The −15% condition did not trigger at all in either shorter period. The 30-ses
 
 ## Run it yourself
 
-Python 3.10+ and `curl` are enough. The saved data is included, so these commands work offline:
+Python 3.10+ and `curl` are enough. The saved data for the original tactical study is included, so these commands work offline (the QOZ study above requires a live price download):
 
 ```sh
 python3 -m unittest discover -s tests -v
